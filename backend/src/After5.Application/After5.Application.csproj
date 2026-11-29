@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../After5.Domain/After5.Domain.csproj"/></ItemGroup></Project>

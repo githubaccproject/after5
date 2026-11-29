@@ -1,0 +1,52 @@
+name: Deploy After5 to Azure
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: after5-azure-development
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: development
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - run: npm ci && npm test
+      - run: dotnet test After5.sln --configuration Release
+      - name: Build connected web application
+        run: |
+          test -n "$VITE_API_BASE_URL"
+          case "$VITE_API_BASE_URL" in https://*) ;; *) echo 'Set AZURE_APP_URL to the HTTPS Azure app origin.'; exit 1;; esac
+          npm run build
+        env:
+          VITE_API_BASE_URL: ${{ vars.AZURE_APP_URL }}
+      - name: Package API and SPA
+        run: |
+          mkdir -p backend/src/After5.Api/wwwroot
+          cp -R dist/. backend/src/After5.Api/wwwroot/
+          dotnet publish backend/src/After5.Api -c Release -o artifacts/api
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_APP_NAME }}
+          package: artifacts/api
+      - name: Verify readiness
+        shell: bash
+        env:
+          AFTER5_URL: ${{ vars.AZURE_APP_URL }}
+        run: |
+          test -n "$AFTER5_URL"
+          curl --fail --retry 12 --retry-delay 10 --retry-all-errors "$AFTER5_URL/health/ready"

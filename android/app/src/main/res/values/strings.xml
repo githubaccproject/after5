@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">After5</string>
+    <string name="title_activity_main">After5</string>
+    <string name="package_name">in.after5.tutors</string>
+    <string name="custom_url_scheme">in.after5.tutors</string>
+</resources>
