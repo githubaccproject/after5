@@ -19,6 +19,7 @@ public sealed class GoogleTestApp : WebApplicationFactory<Program>
         b.UseEnvironment("Development");
         b.UseSetting("ConnectionStrings:Database", $"Data Source={path}");
         b.UseSetting("Google:ClientId", "test.apps.googleusercontent.com");
+        b.UseSetting("Admin:GoogleEmail", "owner@gmail.com");
         b.ConfigureServices(s => { s.RemoveAll<IGoogleTokenValidator>(); s.AddSingleton<IGoogleTokenValidator, FakeGoogleValidator>(); });
     }
     protected override void Dispose(bool disposing) { base.Dispose(disposing); foreach (var p in new[] {path, path+"-wal",path+"-shm"}) if (File.Exists(p)) File.Delete(p); }
@@ -29,7 +30,7 @@ public sealed class FakeGoogleValidator : IGoogleTokenValidator
     {
         if (credential == "invalid") throw new InvalidJwtException("Invalid signature");
         var pieces = credential.Split('|');
-        return Task.FromResult(new GoogleIdentity(pieces[0], "test@example.com", "Test Learner", pieces[1]));
+        return Task.FromResult(new GoogleIdentity(pieces[0], pieces[0] == "owner" ? "owner@gmail.com" : "test@example.com", "Test Learner", pieces[1], true));
     }
 }
 public class GoogleAuthTests

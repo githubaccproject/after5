@@ -14,7 +14,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace After5.Api;
 
 public record GoogleLogin([property: Required, StringLength(12000)] string Credential, Role Role);
-public record GoogleIdentity(string Subject, string Email, string Name, string Nonce);
+public record GoogleIdentity(string Subject, string Email, string Name, string Nonce, bool Authoritative = false);
 public interface IGoogleTokenValidator { Task<GoogleIdentity> ValidateAsync(string credential, string clientId); }
 
 public sealed class GoogleTokenValidator : IGoogleTokenValidator
@@ -28,7 +28,7 @@ public sealed class GoogleTokenValidator : IGoogleTokenValidator
             throw new InvalidJwtException("A verified Google account is required.");
         using var json = JsonDocument.Parse(Base64UrlEncoder.DecodeBytes(credential.Split('.')[1]));
         var nonce = json.RootElement.TryGetProperty("nonce", out var n) ? n.GetString() ?? "" : "";
-        return new(payload.Subject, payload.Email, payload.Name ?? "Learner", nonce);
+        return new(payload.Subject, payload.Email, payload.Name ?? "Learner", nonce, payload.Email.EndsWith("@gmail.com", StringComparison.OrdinalIgnoreCase) || !string.IsNullOrEmpty(payload.HostedDomain));
     }
 }
 
@@ -48,12 +48,12 @@ public static class GoogleAuth
             return Results.Ok(new { nonce });
         }).RequireRateLimiting("otp");
 
-        app.MapPost("/api/auth/google", async (GoogleLogin input, HttpContext ctx,
-            IGoogleTokenValidator validator, After5DbContext db, CancellationToken ct) =>
+        async Task<IResult> SignIn(GoogleLogin input, HttpContext ctx,
+            IGoogleTokenValidator validator, After5DbContext db, CancellationToken ct)
         {
             InputValidation.Validate(input);
-            // Public login never creates or links privileged accounts.
-            if (input.Role is not (Role.Parent or Role.Tutor))
+            var adminLogin = ctx.Request.Path == "/api/auth/google/admin";
+            if (adminLogin ? input.Role != Role.Admin : input.Role is not (Role.Parent or Role.Tutor))
                 throw new DomainException("Administrator access is provisioned separately.", 403);
             var clientId = config["Google:ClientId"];
             if (string.IsNullOrWhiteSpace(clientId))
@@ -66,7 +66,15 @@ public static class GoogleAuth
             if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(nonce), Encoding.UTF8.GetBytes(identity.Nonce)))
                 throw new DomainException("Restart Google sign-in.", 401);
             var user = await db.Users.SingleOrDefaultAsync(u => u.GoogleSubject == identity.Subject, ct);
-            if (user?.Role == Role.Admin) throw new DomainException("Use administrator sign-in.", 403);
+            if (adminLogin)
+            {
+                var allowed = config["Admin:GoogleEmail"];
+                if (!identity.Authoritative || string.IsNullOrWhiteSpace(allowed) || !string.Equals(identity.Email, allowed.Trim(), StringComparison.OrdinalIgnoreCase))
+                    throw new DomainException("This Google account is not authorised as an administrator.", 403);
+                if (user != null) { user.Email = identity.Email; if (user.Role != Role.Admin) { user.Role = Role.Admin; user.AuthVersion++; } }
+            }
+            if (!adminLogin && user?.Role == Role.Admin) throw new DomainException("Use administrator sign-in.", 403);
+            if (user?.IsSuspended == true) throw new DomainException("This account is suspended. Contact support.", 403);
             if (user != null && user.Role != input.Role)
                 throw new DomainException("Choose the role associated with your account.", 403);
             if (user == null)
@@ -75,16 +83,19 @@ public static class GoogleAuth
                 user = new User { GoogleSubject = identity.Subject, Email = identity.Email,
                     Name = identity.Name[..Math.Min(identity.Name.Length, 100)], Role = input.Role };
                 db.Users.Add(user);
-                await db.SaveChangesAsync(ct);
             }
+            if (adminLogin) db.AuditEvents.Add(new AuditEvent { ActorId = user.Id, EntityId = user.Id, Action = "AdminGoogleSignIn" });
+            await db.SaveChangesAsync(ct);
             ctx.Response.Cookies.Delete(cookie, new CookieOptions { Path = "/api/auth/google", Secure = !dev, SameSite = SameSiteMode.Strict });
             var token = new JwtSecurityToken(config["Jwt:Issuer"], config["Jwt:Audience"],
                 [new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()), new Claim(ClaimTypes.Role, user.Role.ToString()),
-                 new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())],
+                 new Claim("auth_version", user.AuthVersion.ToString()), new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())],
                 expires: DateTime.UtcNow.AddMinutes(15), signingCredentials: new(
                     new SymmetricSecurityKey(Encoding.UTF8.GetBytes(config["Jwt:Key"]!)), SecurityAlgorithms.HmacSha256));
             return Results.Ok(new { user = new { user.Id, user.Name, phone = user.Phone ?? "", user.Email, role = user.Role.ToString() },
                 accessToken = new JwtSecurityTokenHandler().WriteToken(token), expiresIn = 900 });
-        }).RequireRateLimiting("otp");
+        }
+        app.MapPost("/api/auth/google", SignIn).RequireRateLimiting("otp");
+        app.MapPost("/api/auth/google/admin", SignIn).RequireRateLimiting("otp");
     }
 }

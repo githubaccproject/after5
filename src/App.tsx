@@ -1,3 +1,4 @@
+import { AdminWorkspace } from "./AdminWorkspace";
 import { GoogleSignIn } from "./GoogleSignIn";
 import {
   createContext,
@@ -808,20 +809,20 @@ function Login({
       open={open}
       onClose={onClose}
       title={
-        challenge
+        selected === "Admin" ? "Administrator sign-in" : challenge
           ? "A quick hello. A secure start."
           : "Let’s start something bright."
       }
       description={
-        challenge
+        selected === "Admin" ? "Use the Google account authorised by the After5 owner." : challenge
           ? "Enter the six-digit code to verify your mobile number."
           : "Find a tutor for yourself or someone you care about."
       }
     >
-      {!isDemo && selected !== "Admin" ? <>
-        <div className="role-switch">
+      {!isDemo ? <>
+        {selected !== "Admin" && <div className="role-switch">
           {(["Parent", "Tutor"] as Role[]).map(r => <button type="button" key={r} className={selected === r ? "active" : ""} onClick={() => setSelected(r)}>{r === "Parent" ? "Learner" : "Tutor"}</button>)}
-        </div>
+        </div>}
         {open && <GoogleSignIn role={selected} onSuccess={u => { onSuccess(u); onClose(); }} />}
       </> : <form onSubmit={submit}>
         {!challenge ? (
@@ -1830,9 +1831,14 @@ function Teach() {
   );
 }
 function Admin() {
+  const { user } = useSession();
+  return user?.role === "Admin" && !isDemo ? <AdminWorkspace reviews={<TutorReview />} /> : <TutorReview />;
+}
+function TutorReview() {
   const { user, login, toast } = useSession();
   const qc = useQueryClient();
   const [busy, setBusy] = useState("");
+  const [reasons, setReasons] = useState<Record<string,string>>({});
   const { data: applications = [], error } = useQuery({
     queryKey: ["applications"],
     queryFn: api.applications,
@@ -1913,6 +1919,7 @@ function Admin() {
                   </p>
                 )}
               </div>
+              <label>Review reason<input maxLength={500} value={reasons[a.id] || ""} onChange={e => setReasons(r => ({...r,[a.id]:e.target.value}))} placeholder="Explain your review decision" /></label>
               <div className="inline-actions">
                 {["Approved", "Rejected"].map((status) => (
                   <Button
@@ -1922,7 +1929,8 @@ function Admin() {
                     onClick={async () => {
                       setBusy(a.id);
                       try {
-                        await api.reviewApplication(a.id, status);
+                        if (!reasons[a.id]?.trim()) throw new Error("Enter a review reason.");
+                        await api.reviewApplication(a.id, status, reasons[a.id]);
                         await qc.invalidateQueries({
                           queryKey: ["applications"],
                         });
@@ -1957,6 +1965,7 @@ export default function App() {
   const [mobileMenu, setMobileMenu] = useState(false);
   const navigate = useNavigate();
   const qc = useQueryClient();
+  useEffect(() => { const expire = () => { setUser(null); setToken(); qc.clear(); setToastText("Your session ended. Please sign in again."); }; window.addEventListener("after5-session-expired", expire); return () => window.removeEventListener("after5-session-expired", expire); }, [qc]);
   function login(role: Role = "Parent") {
     setLoginRole(role);
     setLoginOpen(true);

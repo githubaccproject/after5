@@ -8,7 +8,7 @@ public record ChildInput([property: Required, StringLength(80, MinimumLength = 1
 public record TutorInput([property: Required, StringLength(100, MinimumLength = 2)] string Name, [property: Required, StringLength(150)] string Subjects, [property: Required, StringLength(30)] string Grades, [property: Required, StringLength(80)] string Locality, [property: Required, StringLength(500, MinimumLength = 10)] string Address, [property: Required, StringLength(150)] string Qualification, [property: Range(0, 60)] int Experience, [property: Range(100, 10000)] int HourlyRate, [property: Required, StringLength(100)] string Languages, [property: Required, StringLength(200)] string Availability);
 public record LessonInput(Guid TutorId, Guid ChildId, DateTimeOffset Slot, [property: Required, StringLength(2000, MinimumLength = 1)] string Message);
 public record StatusInput(RequestStatus Status);
-public record ReviewInput(ReviewStatus Status);
+public record ReviewInput(ReviewStatus Status, [property: StringLength(500)] string? Reason = null);
 public record MessageInput([property: Required, StringLength(2000, MinimumLength = 1)] string Body);
 public record UserView(Guid Id, string Name, string Phone, string Role);
 public record DocumentView(Guid Id, string FileName, string Kind, string Status);

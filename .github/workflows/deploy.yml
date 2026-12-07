@@ -23,12 +23,9 @@ jobs:
       - run: npm ci && npm test
       - run: dotnet test After5.sln --configuration Release
       - name: Build connected web application
-        run: |
-          test -n "$VITE_API_BASE_URL"
-          case "$VITE_API_BASE_URL" in https://*) ;; *) echo 'Set AZURE_APP_URL to the HTTPS Azure app origin.'; exit 1;; esac
-          npm run build
+        run: npm run build
         env:
-          VITE_API_BASE_URL: ${{ vars.AZURE_APP_URL }}
+          VITE_API_BASE_URL: same-origin
       - name: Package API and SPA
         run: |
           mkdir -p backend/src/After5.Api/wwwroot
@@ -43,6 +40,7 @@ jobs:
         with:
           app-name: ${{ vars.AZURE_APP_NAME }}
           package: artifacts/api
+          startup-command: "dotnet After5.Api.dll --migrate && dotnet After5.Api.dll"
       - name: Verify readiness
         shell: bash
         env:

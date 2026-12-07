@@ -38,6 +38,10 @@ namespace After5.Infrastructure.Migrations
                     b.Property<long>("CreatedAt")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("Details")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<Guid>("EntityId")
                         .HasColumnType("uuid");
 
@@ -223,6 +227,24 @@ namespace After5.Infrastructure.Migrations
                     b.ToTable("Outbox");
                 });
 
+            modelBuilder.Entity("After5.Domain.PlatformSetting", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("Settings");
+                });
+
             modelBuilder.Entity("After5.Domain.TutorDocument", b =>
                 {
                     b.Property<Guid>("Id")
@@ -345,6 +367,10 @@ namespace After5.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<int>("AuthVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<long>("CreatedAt")
                         .HasColumnType("bigint");
 
@@ -355,6 +381,9 @@ namespace After5.Infrastructure.Migrations
                     b.Property<string>("GoogleSubject")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
+
+                    b.Property<bool>("IsSuspended")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Name")
                         .IsRequired()

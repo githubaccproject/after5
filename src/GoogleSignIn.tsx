@@ -29,7 +29,7 @@ export function GoogleSignIn({ role, onSuccess }: { role: Role; onSuccess: (user
   const [busy, setBusy] = useState(false);
   const native = Capacitor.isNativePlatform();
   useEffect(() => {
-    if (native || role === "Admin") return;
+    if (native) return;
     let cancelled = false;
     setMessage("Loading Google sign-in…");
     button.current?.replaceChildren();
@@ -57,6 +57,6 @@ export function GoogleSignIn({ role, onSuccess }: { role: Role; onSuccess: (user
   return <div className="google-sign-in" aria-busy={busy}>
     <div ref={button} style={busy ? { pointerEvents: "none", opacity: 0.6 } : undefined} />
     <p role="status">{message}</p>
-    <p className="form-foot">Sign in for yourself or arrange tuition for someone else. Your Google password is never shared with After5.</p>
+    <p className="form-foot">{role === "Admin" ? "Use your authorised administrator Google account." : "Sign in for yourself or arrange tuition for someone else."} Your Google password is never shared with After5.</p>
   </div>;
 }

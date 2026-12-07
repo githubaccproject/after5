@@ -36,6 +36,7 @@ export async function http<T>(
     },
   });
   if (!response.ok) {
+    if (response.status === 401 && accessToken) { setToken(); window.dispatchEvent(new Event("after5-session-expired")); }
     const data = await response.json().catch(() => ({}));
     throw new Error(
       data.detail || data.title || "Something went wrong. Please try again.",
@@ -45,7 +46,7 @@ export async function http<T>(
 }
 export const api = {
   async googleLogin(credential: string, role: Role) {
-    const result = await http<{user: User; accessToken: string}>("/api/auth/google", { method: "POST", body: JSON.stringify({credential, role}) });
+    const result = await http<{user: User; accessToken: string}>(role === "Admin" ? "/api/auth/google/admin" : "/api/auth/google", { method: "POST", body: JSON.stringify({credential, role}) });
     setToken(result.accessToken);
     return result.user;
   },
@@ -240,11 +241,11 @@ export const api = {
       ? [...applications]
       : http<TutorApplication[]>("/api/admin/applications");
   },
-  async reviewApplication(id: string, status: string) {
+  async reviewApplication(id: string, status: string, reason?: string) {
     if (!isDemo)
       return http(`/api/admin/applications/${id}/review`, {
         method: "POST",
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, reason }),
       });
     const app = applications.find((a) => a.id === id);
     if (app) app.status = status;

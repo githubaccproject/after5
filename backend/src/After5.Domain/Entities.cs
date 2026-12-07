@@ -6,7 +6,7 @@ public enum ReviewStatus { Draft, Pending, Approved, Rejected }
 public enum ScanStatus { Pending, Clean, Rejected }
 public class User
 {
-    public Guid Id { get; set; } = Guid.NewGuid(); public string Name { get; set; } = ""; public string? Phone { get; set; } public string? GoogleSubject { get; set; } public string? Email { get; set; } public Role Role { get; set; }
+    public Guid Id { get; set; } = Guid.NewGuid(); public string Name { get; set; } = ""; public string? Phone { get; set; } public string? GoogleSubject { get; set; } public string? Email { get; set; } public bool IsSuspended { get; set; } public int AuthVersion { get; set; } public Role Role { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 public class OtpChallenge
@@ -65,7 +65,7 @@ public class Message
 public class AuditEvent
 {
     public Guid Id { get; set; } = Guid.NewGuid(); public Guid ActorId { get; set; }
-    public string Action { get; set; } = ""; public Guid EntityId { get; set; }
+    public string Details { get; set; } = ""; public string Action { get; set; } = ""; public Guid EntityId { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 public class OutboxEvent
@@ -81,3 +81,5 @@ public static class Hyderabad
     public static readonly string[] Subjects = ["Mathematics", "Science", "English", "Hindi"];
     public static void ValidateLocality(string locality) { if (!Localities.Contains(locality)) throw new DomainException("Choose a supported Hyderabad locality."); }
 }
+
+public class PlatformSetting { public string Key { get; set; } = ""; public string Value { get; set; } = ""; public int Version { get; set; } }
