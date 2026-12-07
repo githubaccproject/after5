@@ -2696,3 +2696,6 @@ footer {
   margin: 14px 0 0 !important;
   line-height: 1.6;
 }
+
+.google-sign-in { display: grid; justify-items: center; gap: 12px; padding: 20px 0 4px; text-align: center; }
+.google-sign-in [role="status"] { margin: 0; font-size: 14px; }

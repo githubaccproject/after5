@@ -9,7 +9,7 @@ public class After5DbContext(DbContextOptions<After5DbContext> options) : DbCont
     public DbSet<Message> Messages => Set<Message>(); public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>(); public DbSet<OutboxEvent> Outbox => Set<OutboxEvent>();
     protected override void OnModelCreating(ModelBuilder b)
     {
-        b.Entity<User>().HasIndex(u => u.Phone).IsUnique(); b.Entity<User>().Property(u => u.Phone).HasMaxLength(16); b.Entity<User>().Property(u => u.Name).HasMaxLength(100);
+        b.Entity<User>().HasIndex(u => u.GoogleSubject).IsUnique(); b.Entity<User>().Property(u => u.GoogleSubject).HasMaxLength(255); b.Entity<User>().Property(u => u.Email).HasMaxLength(320); b.Entity<User>().HasIndex(u => u.Phone).IsUnique(); b.Entity<User>().Property(u => u.Phone).HasMaxLength(16); b.Entity<User>().Property(u => u.Name).HasMaxLength(100);
         b.Entity<TutorProfile>().HasIndex(t => t.UserId).IsUnique(); b.Entity<TutorProfile>().HasIndex(t => new { t.City, t.Status, t.Locality }); b.Entity<TutorProfile>().HasOne<User>().WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Child>().HasOne<User>().WithMany().HasForeignKey(c => c.ParentId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<TutorDocument>().HasIndex(d => d.BlobName).IsUnique(); b.Entity<TutorDocument>().HasOne<TutorProfile>().WithMany().HasForeignKey(d => d.TutorId).OnDelete(DeleteBehavior.Cascade);

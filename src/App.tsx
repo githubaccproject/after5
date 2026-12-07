@@ -1,3 +1,4 @@
+import { GoogleSignIn } from "./GoogleSignIn";
 import {
   createContext,
   useContext,
@@ -814,10 +815,15 @@ function Login({
       description={
         challenge
           ? "Enter the six-digit code to verify your mobile number."
-          : "Your child’s next learning chapter starts here."
+          : "Find a tutor for yourself or someone you care about."
       }
     >
-      <form onSubmit={submit}>
+      {!isDemo && selected !== "Admin" ? <>
+        <div className="role-switch">
+          {(["Parent", "Tutor"] as Role[]).map(r => <button type="button" key={r} className={selected === r ? "active" : ""} onClick={() => setSelected(r)}>{r === "Parent" ? "Learner" : "Tutor"}</button>)}
+        </div>
+        {open && <GoogleSignIn role={selected} onSuccess={u => { onSuccess(u); onClose(); }} />}
+      </> : <form onSubmit={submit}>
         {!challenge ? (
           <>
             <div className="role-switch">
@@ -831,7 +837,7 @@ function Login({
                   key={r}
                 >
                   {r === "Parent"
-                    ? "I’m a parent"
+                    ? "I’m a learner"
                     : r === "Tutor"
                       ? "I’m a tutor"
                       : "Demo admin"}
@@ -909,7 +915,7 @@ function Login({
             Use a different number
           </button>
         )}
-      </form>
+      </form>}
     </Modal>
   );
 }

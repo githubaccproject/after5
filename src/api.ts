@@ -9,7 +9,8 @@ import type {
   User,
 } from "./types";
 import { sampleTutors } from "./data";
-export const API_BASE = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "");
+const configuredApiBase = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "");
+export const API_BASE = configuredApiBase === "same-origin" ? window.location.origin : configuredApiBase;
 export const isDemo = !API_BASE;
 let accessToken: string | undefined;
 let session: User | null = null;
@@ -43,6 +44,11 @@ export async function http<T>(
   return response.status === 204 ? (undefined as T) : response.json();
 }
 export const api = {
+  async googleLogin(credential: string, role: Role) {
+    const result = await http<{user: User; accessToken: string}>("/api/auth/google", { method: "POST", body: JSON.stringify({credential, role}) });
+    setToken(result.accessToken);
+    return result.user;
+  },
   async requestOtp(phone: string, role: Role, name: string) {
     if (!isDemo)
       return http<{ challengeId: string; developmentCode?: string }>(

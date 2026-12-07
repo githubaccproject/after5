@@ -1,0 +1,13 @@
+# Google sign-in pilot
+
+Web: Google Identity Services button -> nonce challenge -> verified Google ID token -> existing 15-minute After5 bearer token (memory only). Database accounts use Google's stable subject, not email, and may have no phone. Parent remains the internal API role; the public login label is Learner. One role per account; existing role changes and phone-account linking need a separate verified workflow. Admin self-registration and Google login to privileged accounts are refused. Existing OTP admin access remains unchanged and still needs its SMS provider.
+
+Set Azure app setting `Google__ClientId` to the public Web OAuth client ID, ending in `.apps.googleusercontent.com`. No client secret is used by this flow. Google Console: create/select an After5 project, configure Google Auth Platform branding/audience/contact info, create a Web application client. Authorised JavaScript origins are `https://after5tutors.in` and `https://www.after5tutors.in`. No redirect URI is required for this JavaScript credential callback implementation. Add localhost development origins only to a separate development client. Pilot testing audience may require adding tester accounts in Google Console; do not claim all Google accounts can sign in until its audience is configured accordingly.
+
+Deployment: publish React using `VITE_API_BASE_URL=same-origin`, copy dist to API wwwroot, publish .NET 10, zip contents of publish directory. Deploy after setting the client ID. Startup stays `dotnet After5.Api.dll --migrate && dotnet After5.Api.dll`. The GoogleIdentity migration adds nullable GoogleSubject/Email and permits missing phone values without dropping existing accounts. Do not roll back the database schema; an application-only rollback preserves Google accounts.
+
+Verify `/health/live`, `/health/ready`, `/api/config` public client ID, HTML content type and CSP. Manually test an actual Google sign-in on the configured origin, consent cancellation, correct Learner/Tutor dashboard and admin denial. Builds and simulated identity tests do not replace this end-to-end test. Signed ID tokens, passwords, bearer tokens must never be printed or committed.
+
+Android: the existing Capacitor WebView preview deliberately displays a notice rather than attempting unsupported embedded Google authentication. Native Android sign-in with an owner-controlled signing certificate and Android OAuth client remains pending. Use the web app in Chrome for pilot authentication.
+
+The deployment also includes the HTML MIME-type fix so SPA routes render instead of showing source text. SMS configuration is not required for Learner/Tutor Google login. Phone numbers remain unverified; no phone verification claim is made.

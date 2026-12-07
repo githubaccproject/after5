@@ -18,6 +18,7 @@ public sealed class Msg91SmsSender(HttpClient client, IConfiguration config) : I
     {
         var auth = config["Sms:AuthKey"] ?? throw new InvalidOperationException("Configure the SMS provider key.");
         var template = config["Sms:TemplateId"] ?? throw new InvalidOperationException("Configure an approved SMS template.");
+        if (string.IsNullOrWhiteSpace(auth) || string.IsNullOrWhiteSpace(template)) throw new InvalidOperationException("Mobile login is awaiting SMS configuration.");
         var variable = config["Sms:OtpVariable"] ?? "VAR1";
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://control.msg91.com/api/v5/flow"); request.Headers.Add("authkey", auth); request.Headers.Add("accept", "application/json");
         request.Content = JsonContent.Create(new { template_id = template, short_url = "0", recipients = new[] { new Dictionary<string, string> { { "mobiles", phone.TrimStart('+') }, { variable, code } } } });

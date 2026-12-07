@@ -4,6 +4,7 @@ export interface User {
   name: string;
   role: Role;
   phone: string;
+  email?: string;
 }
 export interface Tutor {
   id: string;
