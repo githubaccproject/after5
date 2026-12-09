@@ -1054,6 +1054,7 @@ footer {
   width: min(540px, calc(100% - 30px));
   max-height: 90dvh;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   background: #fffefa;
   border: 1px solid #e1e8d8;
   border-radius: 18px;
@@ -2698,7 +2699,8 @@ footer {
 }
 
 .google-sign-in { display: grid; justify-items: center; gap: 12px; padding: 20px 0 4px; text-align: center; }
-.google-sign-in [role="status"] { margin: 0; font-size: 14px; }
+.google-button-slot { width: min(300px, 100%); min-height: 44px; }
+.google-sign-in [role="status"] { margin: 0; min-height: 1.5em; line-height: 1.5; font-size: 14px; }
 
 .admin-workspace > .page { padding: 18px 0; width: 100%; }
 .admin-tabs {display:flex; flex-wrap:wrap;gap:8px;margin:24px 0;}

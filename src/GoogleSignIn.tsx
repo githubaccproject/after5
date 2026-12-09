@@ -25,6 +25,10 @@ export function GoogleSignIn({ role, onSuccess }: { role: Role; onSuccess: (user
   const button = useRef<HTMLDivElement>(null);
   const success = useRef(onSuccess);
   success.current = onSuccess;
+  const selectedRole = useRef(role);
+  selectedRole.current = role;
+  // Share setup across Strict Mode's effect replay without requesting two nonce cookies.
+  const setup = useRef<Promise<{ clientId: string; nonce: string }> | null>(null);
   const [message, setMessage] = useState("Loading Google sign-in…");
   const [busy, setBusy] = useState(false);
   const native = Capacitor.isNativePlatform();
@@ -32,19 +36,22 @@ export function GoogleSignIn({ role, onSuccess }: { role: Role; onSuccess: (user
     if (native) return;
     let cancelled = false;
     setMessage("Loading Google sign-in…");
-    button.current?.replaceChildren();
     (async () => {
-      const config = await http<{ googleClientId?: string }>("/api/config");
-      if (!config.googleClientId) throw new Error("Google sign-in will be available once setup is complete.");
-      const { nonce } = await http<{ nonce: string }>("/api/auth/google/challenge");
-      await loadGoogle();
+      setup.current ??= (async () => {
+        const config = await http<{ googleClientId?: string }>("/api/config");
+        if (!config.googleClientId) throw new Error("Google sign-in will be available once setup is complete.");
+        const { nonce } = await http<{ nonce: string }>("/api/auth/google/challenge");
+        await loadGoogle();
+        return { clientId: config.googleClientId, nonce };
+      })();
+      const { clientId, nonce } = await setup.current;
       if (cancelled || !button.current) return;
-      window.google!.accounts.id.initialize({ client_id: config.googleClientId, nonce, auto_select: false,
+      window.google!.accounts.id.initialize({ client_id: clientId, nonce, auto_select: false,
         callback: async ({ credential }) => {
           if (cancelled) return;
           setBusy(true);
           setMessage("Signing you in…");
-          try { const user = await api.googleLogin(credential, role); if (!cancelled) success.current(user); }
+          try { const user = await api.googleLogin(credential, selectedRole.current); if (!cancelled) success.current(user); }
           catch (error) { if (!cancelled) setMessage(error instanceof Error ? error.message : "Sign-in failed. Please reopen sign-in."); }
           finally { if (!cancelled) setBusy(false); }
         } });
@@ -52,10 +59,10 @@ export function GoogleSignIn({ role, onSuccess }: { role: Role; onSuccess: (user
       setMessage("");
     })().catch(error => { if (!cancelled) setMessage(error instanceof Error ? error.message : "Google sign-in is unavailable."); });
     return () => { cancelled = true; };
-  }, [role, native]);
+  }, [native]);
   if (native) return <p className="notice">For this Android preview, use Google sign-in on after5tutors.in in Chrome. Native Android Google sign-in is not available yet.</p>;
   return <div className="google-sign-in" aria-busy={busy}>
-    <div ref={button} style={busy ? { pointerEvents: "none", opacity: 0.6 } : undefined} />
+    <div className="google-button-slot" ref={button} style={busy ? { pointerEvents: "none", opacity: 0.6 } : undefined} />
     <p role="status">{message}</p>
     <p className="form-foot">{role === "Admin" ? "Use your authorised administrator Google account." : "Sign in for yourself or arrange tuition for someone else."} Your Google password is never shared with After5.</p>
   </div>;
