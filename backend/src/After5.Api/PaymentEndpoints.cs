@@ -15,8 +15,8 @@ public static class PaymentEndpoints
             service.Get(id, Actor.Id(actor), ct));
         group.MapPost("/lessons/{id:guid}/order", (Guid id, ClaimsPrincipal actor, CreateLessonPayment input, LessonPaymentService service, CancellationToken ct) =>
             service.Create(id, Actor.Id(actor), input, ct));
-        group.MapPost("/lessons/{id:guid}/verify", (Guid id, VerifyLessonPayment input, ClaimsPrincipal actor, LessonPaymentService service, CancellationToken ct) =>
-            service.Verify(id, Actor.Id(actor), input, ct));
+        group.MapPost("/lessons/{id:guid}/verify", (Guid id, ClaimsPrincipal actor, LessonPaymentService service, CancellationToken ct) =>
+            service.Verify(id, Actor.Id(actor), ct));
         app.MapPost("/api/payments/webhook", async (HttpRequest request, LessonPaymentService service, CancellationToken ct) =>
         {
             const int limit = 256 * 1024;
