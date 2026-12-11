@@ -1,21 +1,21 @@
-# After5 lesson payments (test-only phase 1)
-
-One accepted lesson request represents one hour, priced at the current server-side tutor rate when the order is first reserved. The existing schema has no monthly plan, agreed price, or lesson duration. Do not use for real funds until those rules, refund/cancellation handling, reconciliation, tax, and Route settlement approvals are completed.
+# After5 Cashfree payments — sandbox-only
 
 ## Setup
-1. Create Razorpay test credentials and a separate webhook secret. Never commit secrets.
-2. Set Azure App Service environment variables (prefer Key Vault references):
-   - Payments__Enabled=true
-   - Payments__Razorpay__KeyId=rzp_test_...
-   - Payments__Razorpay__KeySecret=<test secret>
-   - Payments__Razorpay__WebhookSecret=<independent webhook secret>
-3. Configure automatic capture in the test dashboard. Register https://after5tutors.in/api/payments/webhook for payment.captured.
-4. Build and test from the repository root: npm ci; npm run build; dotnet test After5.sln -c Release.
-5. Generate/inspect migration SQL using the existing design-time factory; back up Neon and apply migration using the existing --migrate command and migration connection. Do not drop tables or use EnsureCreated for production.
-6. Build the API publish ZIP with the SPA dist contents copied into wwwroot, following docs/AZURE.md and scripts/deploy.ps1. Upload manually; no deployment was requested from the assistant.
-7. Sign in as parent, create a lesson, have the tutor accept, open the parent dashboard, and pay with Razorpay test checkout. Confirm the status, replay the webhook, and check the audit/outbox. Try tampered signatures, another parent's lesson, concurrent clicks, declined requests and failed payments.
+Use the existing feature branch feature/cashfree-payments, not the earlier Razorpay branch. No Razorpay credentials are used. This module targets one accepted one-hour lesson using the tutor rate at order reservation. It is not a monthly plan.
 
-## Architecture
-Domain state + pricing; Application gateway contract; Infrastructure typed Razorpay client and EF-backed orchestration; API parent-only endpoints and signed webhook; React payment component. One unique order reservation per lesson, unique provider IDs, concurrency token, atomic capture/outbox/webhook record. The order-create call is not automatically retried after ambiguity: a Creating record blocks repeated requests. An operator must look up the receipt (LessonPayments.Id without hyphens) in Razorpay, reconcile the gateway order and record the outcome before a retry. Never delete a reservation merely because checkout timed out. An automated recovery worker and operator UI are not included.
+1. In Cashfree Payment Gateway dashboard switch to sandbox/test mode and obtain App ID (client ID) and secret. Configure these app settings in Azure (prefer Key Vault references):
+   - Payments__Enabled=false (enable after successful build, migration and isolated testing)
+   - Payments__Cashfree__Environment=Sandbox
+   - Payments__Cashfree__ClientId=<sandbox App ID>
+   - Payments__Cashfree__ClientSecret=<sandbox secret>
+2. Whitelist the HTTPS checkout domain in Cashfree as applicable. Configure sandbox payment success webhook at https://after5tutors.in/api/payments/webhook (prefer separate staging URL when available). Subscribe to PAYMENT_SUCCESS_WEBHOOK, API version 2025-01-01 where supported. Signature is verified with the PG client secret, x-webhook-timestamp + raw body, HMAC-SHA256, Base64.
+3. Run npm ci; npm test; npm run build; dotnet test After5.sln -c Release. Check EF migration consistency with dotnet ef migrations has-pending-model-changes for PostgreSQL.
+4. Backup Neon and apply the existing LessonPayments migration with --migrate using the PostgreSQL migration connection. If earlier migration was applied, do not recreate tables. Do not reuse this module against any existing Razorpay orders: reconcile and explicitly migrate legacy records first.
+5. Package SPA + API using docs/AZURE.md and the existing deployment process. Upload manually; do not rerun provisioning.
+6. Test Cashfree modal checkout on HTTPS, including CSP in browser console, failed/cancelled payments, Google-only accounts, duplicate clicks, wrong owner, raw webhook signature, repeated/concurrent webhook, and API verification. No secrets in React or GitHub.
 
-Captured funds are not refunded or transferred by this test module. Native Android checkout/UPI, recurring billing, real mode, refunds, payment reconciliation, settlement, commission and financial reporting are deliberately not included. The existing accepted-lesson/address flow is unchanged. Review CSP and checkout across browsers before enabling. Disable new checkout via Payments__Enabled=false; preserve webhook secret to process outstanding callbacks. No live keys are accepted.
+## Design
+IPaymentGateway abstracts the provider. CashfreeGateway uses the sandbox endpoint and API version 2025-01-01. The server converts integer paise to decimal INR for the API. Deterministic order ID after5_<payment GUID> and UUID idempotency key; unique RequestId and provider IDs prevent multiple orders. A reservation is saved before the external call. Existing orders are fetched, not blindly recreated; ambiguous missing or expired orders require operator reconciliation. Captured state is recorded only after Cashfree order PAID and exactly one matching SUCCESS transaction, with amount/currency validation. Signed success webhooks deduplicate by cf_payment_id and atomically record payment/audit/outbox/event. Browser callbacks never mark payments paid. A Google-only account can provide a checkout contact phone; it does not become verified identity. No new schema change relative to the previous payment branch.
+
+## Limits
+Sandbox only (hardcoded endpoint/SDK), web only (native Capacitor checkout hidden), no live charges, no refunds, no recurring plans, no Easy Split vendors, commissions or settlements, no automated recovery for expired/missing orders. Do not collect funds until operational, compliance, refund, agreed-price, duration and settlement workflows are implemented and verified. The existing accepted lesson/address flow is unchanged. CSP may need narrowly scoped additional Cashfree origins after browser integration testing. Disabling new checkout preserves signed webhook processing as long as sandbox credentials remain configured.

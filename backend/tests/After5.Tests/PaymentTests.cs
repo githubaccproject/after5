@@ -22,12 +22,19 @@ public class PaymentTests
         Assert.Throws<DomainException>(() => p.Confirm("order_1", "pay_1", 1, "INR"));
         Assert.Equal(LessonPaymentStatus.Ready, p.Status);
     }
-    [Fact] public void SignatureRejectsTampering()
+    [Fact] public void CashfreeWebhookSignatureUsesTimestampAndRawBytes()
     {
-        var data = Encoding.UTF8.GetBytes("order_1|pay_1");
-        var signature = Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes("test-secret"), data));
-        Assert.True(RazorpayGateway.ValidSignature("test-secret", data, signature));
-        Assert.False(RazorpayGateway.ValidSignature("test-secret", Encoding.UTF8.GetBytes("order_1|pay_2"), signature));
-        Assert.False(RazorpayGateway.ValidSignature("test-secret", data, new string('z', 64)));
+        var body = Encoding.UTF8.GetBytes("{\"amount\":450.00}");
+        const string timestamp = "1796950000000";
+        var signature = Convert.ToBase64String(HMACSHA256.HashData(Encoding.UTF8.GetBytes("test-secret"), Encoding.UTF8.GetBytes(timestamp).Concat(body).ToArray()));
+        Assert.True(CashfreeGateway.ValidSignature("test-secret", body, timestamp, signature));
+        Assert.False(CashfreeGateway.ValidSignature("test-secret", Encoding.UTF8.GetBytes("{\"amount\":450}"), timestamp, signature));
+        Assert.False(CashfreeGateway.ValidSignature("test-secret", body, "1796950000001", signature));
+        Assert.False(CashfreeGateway.ValidSignature("test-secret", body, timestamp, new string('!', 44)));
+    }
+    [Fact] public void CashfreeRupeesConvertExactlyToPaise()
+    {
+        Assert.Equal(45025L, CashfreeGateway.ToPaise(450.25m));
+        Assert.Throws<DomainException>(() => CashfreeGateway.ToPaise(450.251m));
     }
 }
