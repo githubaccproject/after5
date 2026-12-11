@@ -1,3 +1,4 @@
+import { LessonPayment } from "./LessonPayment";
 import { AdminWorkspace } from "./AdminWorkspace";
 import { GoogleSignIn } from "./GoogleSignIn";
 import {
@@ -1362,6 +1363,7 @@ function RequestCard({
       </div>
       <div className="request-actions">
         <span className={`status ${r.status.toLowerCase()}`}>{r.status}</span>
+        {r.status === "Accepted" && user?.role === "Parent" && !isDemo && <LessonPayment requestId={r.id} userId={user.id} />}
         {r.status === "Accepted" && user?.role === "Tutor" && (
           <button
             className="text-button"

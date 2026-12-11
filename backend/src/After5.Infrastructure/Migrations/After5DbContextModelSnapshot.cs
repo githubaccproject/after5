@@ -22,6 +22,32 @@ namespace After5.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("After5.Domain.LessonPayment", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("RequestId").HasColumnType("uuid");
+                    b.Property<long>("AmountPaise").HasColumnType("bigint");
+                    b.Property<string>("Currency").IsRequired().HasColumnType("text");
+                    b.Property<string>("GatewayOrderId").HasColumnType("text");
+                    b.Property<string>("GatewayPaymentId").HasColumnType("text");
+                    b.Property<int>("Status").HasColumnType("integer");
+                    b.Property<int>("Version").IsConcurrencyToken().HasColumnType("integer");
+                    b.Property<long>("CreatedAtUnix").HasColumnType("bigint");
+                    b.HasKey("Id");
+                    b.HasIndex("RequestId").IsUnique();
+                    b.HasIndex("GatewayOrderId").IsUnique();
+                    b.HasIndex("GatewayPaymentId").IsUnique();
+                    b.ToTable("LessonPayments");
+                });
+
+            modelBuilder.Entity("After5.Domain.PaymentWebhookEvent", b =>
+                {
+                    b.Property<string>("Id").HasColumnType("text");
+                    b.Property<long>("ReceivedAtUnix").HasColumnType("bigint");
+                    b.HasKey("Id");
+                    b.ToTable("PaymentWebhookEvents");
+                });
+
             modelBuilder.Entity("After5.Domain.AuditEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -457,6 +483,11 @@ namespace After5.Infrastructure.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+            modelBuilder.Entity("After5.Domain.LessonPayment", b =>
+                {
+                    b.HasOne("After5.Domain.LessonRequest", null)
+                        .WithMany().HasForeignKey("RequestId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                 });
 #pragma warning restore 612, 618
         }

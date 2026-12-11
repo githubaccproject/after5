@@ -36,6 +36,8 @@ builder.Services.AddRateLimiter(o => { o.RejectionStatusCode = 429; o.AddPolicy(
 builder.Services.AddProblemDetails(); builder.Services.AddOpenApi(); builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 6 * 1024 * 1024);
 if (!string.IsNullOrEmpty(config["APPLICATIONINSIGHTS_CONNECTION_STRING"])) builder.Services.AddOpenTelemetry().UseAzureMonitor();
+builder.Services.AddHttpClient<IPaymentGateway, RazorpayGateway>(c => c.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddScoped<LessonPaymentService>();
 var app = builder.Build();
 app.UseExceptionHandler(handler => handler.Run(async ctx => { var ex = ctx.Features.Get<IExceptionHandlerFeature>()?.Error; var status = ex is DomainException d ? d.Status : ex is DbUpdateConcurrencyException ? 409 : ex is DbUpdateException ? 409 : 500; ctx.Response.StatusCode = status; await Results.Problem(statusCode: status, title: status == 500 ? "Service unavailable" : "Request could not be completed", detail: ex is DomainException ? ex.Message : status == 409 ? "This record changed or already exists. Refresh and try again." : "Please try again later.").ExecuteAsync(ctx); }));
 app.Use(async (ctx, next) => { ctx.Response.Headers.XContentTypeOptions = "nosniff"; ctx.Response.Headers.XFrameOptions = "DENY"; ctx.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin"; ctx.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"; if (ctx.Request.Path.StartsWithSegments("/api")) ctx.Response.Headers.CacheControl = "no-store"; await next(); });
@@ -46,6 +48,7 @@ app.MapGet("/api/config", async (After5DbContext db, CancellationToken ct) => { 
 
 app.MapGoogleAuth(config, dev);
 app.MapAdminOperations();
+app.MapPayments();
 
 app.MapPost("/api/auth/otp/request", async (OtpRequest input, After5DbContext db, ISmsSender sms, CancellationToken ct) =>
 {
@@ -161,7 +164,7 @@ app.MapPost("/api/events/malware-scan", async (HttpRequest request, After5DbCont
 
 if (args.Contains("--migrate")) { using var migrationScope = app.Services.CreateScope(); var migrationDb = migrationScope.ServiceProvider.GetRequiredService<After5DbContext>(); await migrationDb.Database.MigrateAsync(); var adminPhone = config["Bootstrap:AdminPhone"]; if (!string.IsNullOrEmpty(adminPhone) && !await migrationDb.Users.AnyAsync(u => u.Role == Role.Admin)) { if (!System.Text.RegularExpressions.Regex.IsMatch(adminPhone, @"^\+91[6-9][0-9]{9}$")) throw new InvalidOperationException("Invalid bootstrap administrator number."); if (await migrationDb.Users.AnyAsync(u => u.Phone == adminPhone)) throw new InvalidOperationException("Bootstrap phone already belongs to an account."); migrationDb.Users.Add(new() { Phone = adminPhone, Name = config["Bootstrap:AdminName"] ?? "Administrator", Role = Role.Admin }); await migrationDb.SaveChangesAsync(); } return; }
 if (dev) { using var scope = app.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<After5DbContext>(); await db.Database.EnsureCreatedAsync(); await DevelopmentSeed.Run(db); }
-app.Use(async (ctx, next) => { ctx.Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'self'; frame-ancestors 'none'"; await next(); });
+app.Use(async (ctx, next) => { ctx.Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/ https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://accounts.google.com/gsi/ https://api.razorpay.com https://checkout.razorpay.com; frame-src https://accounts.google.com/gsi/ https://api.razorpay.com https://checkout.razorpay.com; base-uri 'self'; frame-ancestors 'none'"; await next(); });
 app.UseDefaultFiles(); app.UseStaticFiles();
 app.MapFallback(async context => { if (context.Request.Path.StartsWithSegments("/api") || Path.HasExtension(context.Request.Path)) { context.Response.StatusCode = 404; return; } var index = Path.Combine(app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot"), "index.html"); if (File.Exists(index)) { context.Response.ContentType = "text/html; charset=utf-8"; await context.Response.SendFileAsync(index); } else { context.Response.StatusCode = 404; await context.Response.WriteAsync("After5 API. Build the SPA into wwwroot or run Vite for local development."); } });
 await app.RunAsync();
