@@ -1,3 +1,4 @@
+import { ContactPage, MerchantContact } from "./MerchantContact";
 import { AdminWorkspace } from "./AdminWorkspace";
 import { GoogleSignIn } from "./GoogleSignIn";
 import {
@@ -2041,6 +2042,7 @@ export default function App() {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/messages" element={<Messages />} />
         <Route path="/teach" element={<Teach />} />
+        <Route path="/contact" element={<ContactPage />} />
         <Route path="/admin" element={<Admin />} />
         <Route
           path="*"
@@ -2066,6 +2068,10 @@ export default function App() {
               A little help today.
               <br />A brighter tomorrow.
             </p>
+            <div className="footer-merchant">
+              <strong>Contact After5Tutors</strong>
+              <MerchantContact />
+            </div>
           </div>
           <div>
             <strong>Made for little breakthroughs.</strong>
@@ -2079,6 +2085,7 @@ export default function App() {
             <Link to="/tutors">Find a tutor</Link>
             <Link to="/teach">Become a tutor</Link>
             <Link to="/dashboard">My learning space</Link>
+            <Link to="/contact">Contact us</Link>
           </div>
         </div>
         <div className="container footer-bottom">

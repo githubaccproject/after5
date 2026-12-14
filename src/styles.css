@@ -2715,3 +2715,15 @@ footer {
 .admin-checks {display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;}
 .admin-checks label {display:flex;align-items:center;gap:10px;}
 .admin-workspace fieldset {border:1px solid #d9e4df;border-radius:12px;margin-bottom:16px;padding:16px;}
+
+/* Public merchant details remain visible at all screen sizes. */
+.footer-merchant { margin-top: 18px; }
+.merchant-contact { display: grid; gap: 8px; font-style: normal; line-height: 1.6; font-size: .85rem; color: #153e36; overflow-wrap: anywhere; }
+.footer-merchant .merchant-contact { margin-top: 10px; font-size: .78rem; }
+.merchant-contact a, .merchant-page-links a { text-decoration: underline; text-underline-offset: 3px; }
+.merchant-page .form-panel { max-width: 700px; }
+.merchant-page-links { margin-top: 24px; line-height: 1.8; }
+@media (max-width: 480px) {
+  .footer-top > div:first-child { grid-column: 1 / -1; }
+  .footer-merchant .merchant-contact { font-size: .85rem; }
+}
