@@ -1,5 +1,7 @@
 import { ContactPage, MerchantContact } from "./MerchantContact";
 import { AdminWorkspace } from "./AdminWorkspace";
+import { AccountSignIn } from "./AccountSignIn";
+import { clearNativeGoogleSession } from "./nativeGoogle";
 import { GoogleSignIn } from "./GoogleSignIn";
 import {
   createContext,
@@ -824,7 +826,8 @@ function Login({
         {selected !== "Admin" && <div className="role-switch">
           {(["Parent", "Tutor"] as Role[]).map(r => <button type="button" key={r} className={selected === r ? "active" : ""} onClick={() => setSelected(r)}>{r === "Parent" ? "Learner" : "Tutor"}</button>)}
         </div>}
-        {open && <GoogleSignIn role={selected} onSuccess={u => { onSuccess(u); onClose(); }} />}
+        {open && <><GoogleSignIn role={selected} onSuccess={u => { onSuccess(u); onClose(); }} />
+          <AccountSignIn role={selected} onSuccess={u => { onSuccess(u); onClose(); }} /></>}
       </> : <form onSubmit={submit}>
         {!challenge ? (
           <>
@@ -2009,6 +2012,7 @@ export default function App() {
                 onClick={() => {
                   setUser(null);
                   setToken();
+                  void clearNativeGoogleSession();
                   qc.clear();
                   navigate("/");
                   setToastText("You’ve signed out.");

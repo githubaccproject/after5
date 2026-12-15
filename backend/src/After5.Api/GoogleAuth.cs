@@ -1,6 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -14,6 +12,9 @@ using Microsoft.IdentityModel.Tokens;
 namespace After5.Api;
 
 public record GoogleLogin([property: Required, StringLength(12000)] string Credential, Role Role);
+public record NativeGoogleChallengeInput([property: Required, RegularExpression("^[A-F0-9]{64}$")] string CodeChallenge);
+public record NativeGoogleLogin([property: Required, StringLength(12000)] string Credential, Role Role, Guid ChallengeId,
+    [property: Required, RegularExpression("^[A-Za-z0-9_-]{43}$")] string CodeVerifier);
 public record GoogleIdentity(string Subject, string Email, string Name, string Nonce, bool Authoritative = false);
 public interface IGoogleTokenValidator { Task<GoogleIdentity> ValidateAsync(string credential, string clientId); }
 
@@ -65,37 +66,80 @@ public static class GoogleAuth
             catch (InvalidJwtException) { throw new DomainException("Google sign-in could not be verified.", 401); }
             if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(nonce), Encoding.UTF8.GetBytes(identity.Nonce)))
                 throw new DomainException("Restart Google sign-in.", 401);
-            var user = await db.Users.SingleOrDefaultAsync(u => u.GoogleSubject == identity.Subject, ct);
-            if (adminLogin)
-            {
-                var allowed = config["Admin:GoogleEmail"];
-                if (!identity.Authoritative || string.IsNullOrWhiteSpace(allowed) || !string.Equals(identity.Email, allowed.Trim(), StringComparison.OrdinalIgnoreCase))
-                    throw new DomainException("This Google account is not authorised as an administrator.", 403);
-                if (user != null) { user.Email = identity.Email; if (user.Role != Role.Admin) { user.Role = Role.Admin; user.AuthVersion++; } }
-            }
-            if (!adminLogin && user?.Role == Role.Admin) throw new DomainException("Use administrator sign-in.", 403);
-            if (user?.IsSuspended == true) throw new DomainException("This account is suspended. Contact support.", 403);
-            if (user != null && user.Role != input.Role)
-                throw new DomainException("Choose the role associated with your account.", 403);
-            if (user == null)
-            {
-                // Never auto-link an existing phone account by email.
-                user = new User { GoogleSubject = identity.Subject, Email = identity.Email,
-                    Name = identity.Name[..Math.Min(identity.Name.Length, 100)], Role = input.Role };
-                db.Users.Add(user);
-            }
-            if (adminLogin) db.AuditEvents.Add(new AuditEvent { ActorId = user.Id, EntityId = user.Id, Action = "AdminGoogleSignIn" });
-            await db.SaveChangesAsync(ct);
+            var user = await ResolveUser(identity, input.Role, adminLogin, config, db, ct);
             ctx.Response.Cookies.Delete(cookie, new CookieOptions { Path = "/api/auth/google", Secure = !dev, SameSite = SameSiteMode.Strict });
-            var token = new JwtSecurityToken(config["Jwt:Issuer"], config["Jwt:Audience"],
-                [new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()), new Claim(ClaimTypes.Role, user.Role.ToString()),
-                 new Claim("auth_version", user.AuthVersion.ToString()), new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())],
-                expires: DateTime.UtcNow.AddMinutes(15), signingCredentials: new(
-                    new SymmetricSecurityKey(Encoding.UTF8.GetBytes(config["Jwt:Key"]!)), SecurityAlgorithms.HmacSha256));
-            return Results.Ok(new { user = new { user.Id, user.Name, phone = user.Phone ?? "", user.Email, role = user.Role.ToString() },
-                accessToken = new JwtSecurityTokenHandler().WriteToken(token), expiresIn = 900 });
+            return AuthTokens.Issue(user, config);
         }
+        app.MapPost("/api/auth/google/native/challenge", async (NativeGoogleChallengeInput input, After5DbContext db, CancellationToken ct) =>
+        {
+            InputValidation.Validate(input);
+            if (string.IsNullOrWhiteSpace(config["Google:ClientId"]))
+                throw new DomainException("Google sign-in is awaiting configuration.", 503);
+            var now = DateTimeOffset.UtcNow;
+            await db.NativeGoogleChallenges.Where(c => c.ExpiresAt <= now).ExecuteDeleteAsync(ct);
+            var challenge = new NativeGoogleChallenge { CodeChallenge = input.CodeChallenge,
+                Nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), ExpiresAt = now.AddMinutes(5) };
+            db.NativeGoogleChallenges.Add(challenge);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { challengeId = challenge.Id, challenge.Nonce });
+        }).RequireRateLimiting("otp");
+
+        async Task<IResult> NativeSignIn(NativeGoogleLogin input, HttpContext ctx,
+            IGoogleTokenValidator validator, After5DbContext db, CancellationToken ct)
+        {
+            InputValidation.Validate(input);
+            var adminLogin = ctx.Request.Path == "/api/auth/google/native/admin";
+            if (adminLogin ? input.Role != Role.Admin : input.Role is not (Role.Parent or Role.Tutor))
+                throw new DomainException("Administrator access is provisioned separately.", 403);
+            var clientId = config["Google:ClientId"];
+            if (string.IsNullOrWhiteSpace(clientId)) throw new DomainException("Google sign-in is awaiting configuration.", 503);
+            var now = DateTimeOffset.UtcNow;
+            var challenge = await db.NativeGoogleChallenges.AsNoTracking().SingleOrDefaultAsync(c => c.Id == input.ChallengeId, ct);
+            var proof = Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(input.CodeVerifier)));
+            if (challenge == null || challenge.ExpiresAt <= now || !EqualsSecure(challenge.CodeChallenge, proof))
+                throw new DomainException("Restart Google sign-in.", 401);
+            GoogleIdentity identity;
+            try { identity = await validator.ValidateAsync(input.Credential, clientId); }
+            catch (InvalidJwtException) { throw new DomainException("Google sign-in could not be verified.", 401); }
+            if (!EqualsSecure(challenge.Nonce, identity.Nonce)) throw new DomainException("Restart Google sign-in.", 401);
+            // Atomic consumption prevents token replay even across multiple API instances.
+            var consumedAt = DateTimeOffset.UtcNow;
+            if (await db.NativeGoogleChallenges.Where(c => c.Id == input.ChallengeId && c.ExpiresAt > consumedAt).ExecuteDeleteAsync(ct) != 1)
+                throw new DomainException("Restart Google sign-in.", 401);
+            var user = await ResolveUser(identity, input.Role, adminLogin, config, db, ct);
+            return AuthTokens.Issue(user, config);
+        }
+        app.MapPost("/api/auth/google/native", NativeSignIn).RequireRateLimiting("otp");
+        app.MapPost("/api/auth/google/native/admin", NativeSignIn).RequireRateLimiting("otp");
         app.MapPost("/api/auth/google", SignIn).RequireRateLimiting("otp");
         app.MapPost("/api/auth/google/admin", SignIn).RequireRateLimiting("otp");
     }
+    private static bool EqualsSecure(string a, string b) => CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(a), Encoding.UTF8.GetBytes(b));
+    private static async Task<User> ResolveUser(GoogleIdentity identity, Role role, bool adminLogin,
+        IConfiguration config, After5DbContext db, CancellationToken ct)
+    {
+        var user = await db.Users.SingleOrDefaultAsync(u => u.GoogleSubject == identity.Subject, ct);
+        if (adminLogin)
+        {
+            var allowed = config["Admin:GoogleEmail"];
+            if (!identity.Authoritative || string.IsNullOrWhiteSpace(allowed) || !string.Equals(identity.Email, allowed.Trim(), StringComparison.OrdinalIgnoreCase))
+                throw new DomainException("This Google account is not authorised as an administrator.", 403);
+            if (user != null) { user.Email = identity.Email; if (user.Role != Role.Admin) { user.Role = Role.Admin; user.AuthVersion++; } }
+        }
+        if (!adminLogin && user?.Role == Role.Admin) throw new DomainException("Use administrator sign-in.", 403);
+        if (user?.IsSuspended == true) throw new DomainException("This account is suspended. Contact support.", 403);
+        if (user != null && user.Role != role)
+            throw new DomainException("Choose the role associated with your account.", 403);
+        if (user == null)
+        {
+            // Never auto-link an existing phone account by email.
+            user = new User { GoogleSubject = identity.Subject, Email = identity.Email,
+                Name = identity.Name[..Math.Min(identity.Name.Length, 100)], Role = role };
+            db.Users.Add(user);
+        }
+        if (adminLogin) db.AuditEvents.Add(new AuditEvent { ActorId = user.Id, EntityId = user.Id, Action = "AdminGoogleSignIn" });
+        await db.SaveChangesAsync(ct);
+        return user;
+    }
+
 }

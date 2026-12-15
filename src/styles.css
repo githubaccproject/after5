@@ -2727,3 +2727,9 @@ footer {
   .footer-top > div:first-child { grid-column: 1 / -1; }
   .footer-merchant .merchant-contact { font-size: .85rem; }
 }
+
+.native-google-button { width: 300px; max-width: 100%; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 12px; border: 1px solid #747775; border-radius: 4px; background: #fff; color: #1f1f1f; font: 500 14px/20px Arial, sans-serif; cursor: pointer; }
+.native-google-button:disabled { opacity: .6; cursor: wait; }
+.account-sign-in { margin-top: 1rem; border-top: 1px solid #dce3d8; padding-top: 1rem; }
+.account-sign-in summary { cursor: pointer; font-size: .9rem; }
+.account-sign-in form, .account-sign-in label { display: grid; gap: .5rem; margin-top: 1rem; }

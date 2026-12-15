@@ -3,11 +3,14 @@ import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GoogleSignIn } from "./GoogleSignIn";
+import { nativeGoogleLogin } from "./nativeGoogle";
 import { api, http } from "./api";
 import type { Role, User } from "./types";
 
 vi.mock("./api", () => ({ api: { googleLogin: vi.fn() }, http: vi.fn() }));
-vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => false } }));
+const platform = vi.hoisted(() => ({ native: false }));
+vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => platform.native } }));
+vi.mock("./nativeGoogle", () => ({ nativeGoogleLogin: vi.fn() }));
 
 let root: Root;
 let container: HTMLDivElement;
@@ -25,6 +28,7 @@ function render(role: Role, success = onSuccess) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  platform.native = false;
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   container = document.createElement("div");
   document.body.append(container);
@@ -105,5 +109,27 @@ describe("Google sign-in role switching", () => {
     expect(onSuccess).not.toHaveBeenCalled();
     expect(container.querySelector("iframe")).toBe(iframe);
     expect(initialize).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("native Google sign-in", () => {
+  it("uses Android sign-in with the chosen role without loading the web SDK", async () => {
+    platform.native = true;
+    vi.mocked(nativeGoogleLogin).mockResolvedValue({ ...user, role: "Tutor" });
+    await render("Tutor");
+    expect(http).not.toHaveBeenCalled();
+    expect(initialize).not.toHaveBeenCalled();
+    await act(async () => container.querySelector("button")!.click());
+    expect(nativeGoogleLogin).toHaveBeenCalledWith("Tutor");
+    expect(onSuccess).toHaveBeenCalledWith({ ...user, role: "Tutor" });
+  });
+  it("shows cancellation and allows another attempt", async () => {
+    platform.native = true;
+    vi.mocked(nativeGoogleLogin).mockRejectedValue(new Error("Sign-in cancelled. You can try again."));
+    await render("Parent");
+    await act(async () => container.querySelector("button")!.click());
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Sign-in cancelled");
+    expect(container.querySelector("button")!.disabled).toBe(false);
   });
 });

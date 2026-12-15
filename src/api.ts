@@ -45,6 +45,20 @@ export async function http<T>(
   return response.status === 204 ? (undefined as T) : response.json();
 }
 export const api = {
+  async nativeGoogleLogin(credential: string, role: Role, challengeId: string, codeVerifier: string) {
+    const result = await http<{ user: User; accessToken: string }>(role === "Admin" ? "/api/auth/google/native/admin" : "/api/auth/google/native", {
+      method: "POST", body: JSON.stringify({ credential, role, challengeId, codeVerifier }),
+    });
+    setToken(result.accessToken);
+    return result.user;
+  },
+  async reviewLogin(username: string, password: string, role: Role) {
+    const result = await http<{ user: User; accessToken: string }>("/api/auth/review", {
+      method: "POST", body: JSON.stringify({ username, password, role }),
+    });
+    setToken(result.accessToken);
+    return result.user;
+  },
   async googleLogin(credential: string, role: Role) {
     const result = await http<{user: User; accessToken: string}>(role === "Admin" ? "/api/auth/google/admin" : "/api/auth/google", { method: "POST", body: JSON.stringify({credential, role}) });
     setToken(result.accessToken);

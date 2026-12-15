@@ -17,3 +17,8 @@ artifacts/
 
 backend/src/After5.Api/wwwroot/
 *.tsbuildinfo
+
+**/__pycache__/
+**/*.jks
+**/*.keystore
+**/keystore.properties

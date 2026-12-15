@@ -9,6 +9,19 @@ public class User
     public Guid Id { get; set; } = Guid.NewGuid(); public string Name { get; set; } = ""; public string? Phone { get; set; } public string? GoogleSubject { get; set; } public string? Email { get; set; } public bool IsSuspended { get; set; } public int AuthVersion { get; set; } public Role Role { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
+public class NativeGoogleChallenge
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Nonce { get; set; } = "";
+    public string CodeChallenge { get; set; } = "";
+    public DateTimeOffset ExpiresAt { get; set; }
+}
+public class ReviewCredential
+{
+    public Guid UserId { get; set; }
+    public string Username { get; set; } = "";
+    public string PasswordHash { get; set; } = "";
+}
 public class OtpChallenge
 {
     public Guid Id { get; set; } = Guid.NewGuid(); public string Phone { get; set; } = ""; public string Name { get; set; } = ""; public Role Role { get; set; }

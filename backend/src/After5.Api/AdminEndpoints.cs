@@ -21,6 +21,9 @@ public static class AdminEndpoints
         var version = ctx.Principal?.FindFirstValue("auth_version") ?? "0";
         if (user == null || user.IsSuspended || version != user.AuthVersion.ToString() || ctx.Principal?.FindFirstValue(ClaimTypes.Role) != user.Role.ToString())
         { ctx.Fail("Session expired or account unavailable."); return; }
+        var review = await db.ReviewCredentials.AsNoTracking().SingleOrDefaultAsync(c => c.UserId == key, ctx.HttpContext.RequestAborted);
+        if (review != null && !ReviewAccess.IsCurrent(review, ctx.HttpContext.RequestServices.GetRequiredService<IConfiguration>(), user.Role))
+        { ctx.Fail("Review access removed."); return; }
         if (user.Role == Role.Admin && user.GoogleSubject != null)
         {
             var email = ctx.HttpContext.RequestServices.GetRequiredService<IConfiguration>()["Admin:GoogleEmail"];

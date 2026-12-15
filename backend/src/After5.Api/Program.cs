@@ -42,9 +42,10 @@ app.Use(async (ctx, next) => { ctx.Response.Headers.XContentTypeOptions = "nosni
 if (!dev) { app.UseHsts(); app.UseHttpsRedirection(); }
 app.UseCors(); app.UseAuthentication(); app.UseRateLimiter(); app.UseAuthorization();
 app.MapHealthChecks("/health/ready"); app.MapGet("/health/live", () => Results.Ok(new { status = "ok" })); if (dev) app.MapOpenApi();
-app.MapGet("/api/config", async (After5DbContext db, CancellationToken ct) => { var catalog = await AdminEndpoints.Catalog(db, ct); return new { city = "Hyderabad", localities = catalog.Localities, subjects = catalog.Subjects, development = dev, googleClientId = config["Google:ClientId"] }; });
+app.MapGet("/api/config", async (After5DbContext db, CancellationToken ct) => { var catalog = await AdminEndpoints.Catalog(db, ct); return new { city = "Hyderabad", localities = catalog.Localities, subjects = catalog.Subjects, development = dev, googleClientId = config["Google:ClientId"], reviewerSignInEnabled = ReviewAccess.Enabled(config) }; });
 
 app.MapGoogleAuth(config, dev);
+app.MapReviewAccess(config);
 app.MapAdminOperations();
 
 app.MapPost("/api/auth/otp/request", async (OtpRequest input, After5DbContext db, ISmsSender sms, CancellationToken ct) =>
@@ -159,7 +160,7 @@ app.MapPost("/api/events/malware-scan", async (HttpRequest request, After5DbCont
     return Results.Ok();
 });
 
-if (args.Contains("--migrate")) { using var migrationScope = app.Services.CreateScope(); var migrationDb = migrationScope.ServiceProvider.GetRequiredService<After5DbContext>(); await migrationDb.Database.MigrateAsync(); var adminPhone = config["Bootstrap:AdminPhone"]; if (!string.IsNullOrEmpty(adminPhone) && !await migrationDb.Users.AnyAsync(u => u.Role == Role.Admin)) { if (!System.Text.RegularExpressions.Regex.IsMatch(adminPhone, @"^\+91[6-9][0-9]{9}$")) throw new InvalidOperationException("Invalid bootstrap administrator number."); if (await migrationDb.Users.AnyAsync(u => u.Phone == adminPhone)) throw new InvalidOperationException("Bootstrap phone already belongs to an account."); migrationDb.Users.Add(new() { Phone = adminPhone, Name = config["Bootstrap:AdminName"] ?? "Administrator", Role = Role.Admin }); await migrationDb.SaveChangesAsync(); } return; }
+if (args.Contains("--migrate")) { using var migrationScope = app.Services.CreateScope(); var migrationDb = migrationScope.ServiceProvider.GetRequiredService<After5DbContext>(); await migrationDb.Database.MigrateAsync(); await ReviewAccess.ProvisionAsync(migrationDb, config); var adminPhone = config["Bootstrap:AdminPhone"]; if (!string.IsNullOrEmpty(adminPhone) && !await migrationDb.Users.AnyAsync(u => u.Role == Role.Admin)) { if (!System.Text.RegularExpressions.Regex.IsMatch(adminPhone, @"^\+91[6-9][0-9]{9}$")) throw new InvalidOperationException("Invalid bootstrap administrator number."); if (await migrationDb.Users.AnyAsync(u => u.Phone == adminPhone)) throw new InvalidOperationException("Bootstrap phone already belongs to an account."); migrationDb.Users.Add(new() { Phone = adminPhone, Name = config["Bootstrap:AdminName"] ?? "Administrator", Role = Role.Admin }); await migrationDb.SaveChangesAsync(); } return; }
 if (dev) { using var scope = app.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<After5DbContext>(); await db.Database.EnsureCreatedAsync(); await DevelopmentSeed.Run(db); }
 app.Use(async (ctx, next) => { ctx.Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'self'; frame-ancestors 'none'"; await next(); });
 app.UseDefaultFiles(); app.UseStaticFiles();
