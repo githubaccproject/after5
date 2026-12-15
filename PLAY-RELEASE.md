@@ -61,6 +61,8 @@ az webapp config appsettings set -g rg-after5-dev -n after5-dev-3q4it6kx3g5q2 \
 
 Do not revoke it while Google is reviewing the app or an update.
 
+Google ID SDK 1.2.0 is pinned for compatibility with the current Capacitor 8 / Android Gradle Plugin 8.13 lint toolchain. SDK 1.2.1 uses newer Kotlin metadata than that toolchain can analyse.
+
 ## 4. Build and sign Android
 
 ```bash
